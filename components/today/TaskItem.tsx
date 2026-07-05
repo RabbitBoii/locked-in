@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Priority, Task } from "@/lib/types";
 import { PrioritySelect, PRIORITY_PILL } from "./PrioritySelect";
+import { DateField } from "./DateField";
 
 interface TaskItemProps {
   task: Task;
@@ -15,19 +16,19 @@ export function TaskItem({ task, overdue = false, onUpdate, onDelete }: TaskItem
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [priority, setPriority] = useState<Priority>(task.priority);
-  const [date, setDate] = useState(task.date ?? "");
+  const [date, setDate] = useState<string | null>(task.date);
 
   function startEdit() {
     setTitle(task.title);
     setPriority(task.priority);
-    setDate(task.date ?? "");
+    setDate(task.date);
     setEditing(true);
   }
 
   function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    onUpdate(task.id, { title: title.trim(), priority, date: date || null });
+    onUpdate(task.id, { title: title.trim(), priority, date });
     setEditing(false);
   }
 
@@ -46,13 +47,7 @@ export function TaskItem({ task, overdue = false, onUpdate, onDelete }: TaskItem
           className="min-w-32 flex-1 bg-transparent py-1 text-sm outline-none"
         />
         <PrioritySelect value={priority} onChange={setPriority} />
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          aria-label="Edit due date"
-          className="rounded-lg border border-edge bg-transparent px-2 py-1 font-mono text-xs text-muted outline-none [color-scheme:light] dark:[color-scheme:dark]"
-        />
+        <DateField value={date} onChange={setDate} />
         <button
           type="submit"
           className="rounded-lg bg-accent px-3 py-1 font-mono text-xs font-semibold text-white hover:opacity-90"

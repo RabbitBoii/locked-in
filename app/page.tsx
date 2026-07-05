@@ -21,7 +21,7 @@ export default function Home() {
     <div className="flex h-screen">
       <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex h-full max-w-3xl flex-col px-8 py-10">
+        <div className="mx-auto flex h-full max-w-4xl flex-col px-8 py-10">
           <ActiveTab />
         </div>
       </main>

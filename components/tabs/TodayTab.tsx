@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  DndContext,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SmartPointerSensor } from "@/lib/dndSensors";
 import type { Task } from "@/lib/types";
-import { todayLocalISO } from "@/lib/date";
+import { addDaysISO, todayLocalISO } from "@/lib/date";
 import { useTasks } from "@/hooks/useTasks";
 import { TabHeader } from "@/components/TabHeader";
 import { TaskComposer } from "@/components/today/TaskComposer";
-import { TaskItem } from "@/components/today/TaskItem";
+import { TaskSection } from "@/components/today/TaskSection";
+import { CompletedSection } from "@/components/today/CompletedSection";
 import { Scratchpad } from "@/components/today/Scratchpad";
 
 const PRIORITY_RANK: Record<Task["priority"], number> = { high: 0, med: 1, low: 2 };
@@ -40,16 +48,37 @@ export function TodayTab() {
     );
   }, []);
 
-  const { pending, todayTasks, completed } = useMemo(() => {
+  const { pending, todayTasks, soon, completed } = useMemo(() => {
     const open = tasks.filter((t) => !t.done);
     return {
-      // carried-over: strictly before today's local date
       pending: sortTasks(open.filter((t) => t.date !== null && t.date < today)),
-      // today, undated, or future-dated (so nothing silently disappears)
-      todayTasks: sortTasks(open.filter((t) => t.date === null || t.date >= today)),
+      todayTasks: sortTasks(open.filter((t) => t.date === null || t.date === today)),
+      soon: sortTasks(open.filter((t) => t.date !== null && t.date > today)),
       completed: sortTasks(tasks.filter((t) => t.done)),
     };
   }, [tasks, today]);
+
+  // Drag threshold keeps plain clicks working; SmartPointerSensor ignores
+  // form elements so inline editing (spaces, text selection) is unaffected.
+  const sensors = useSensors(
+    useSensor(SmartPointerSensor, { activationConstraint: { distance: 6 } })
+  );
+
+  function handleDragEnd(event: DragEndEvent) {
+    const taskId = String(event.active.id);
+    const target = event.over?.id;
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task || !target) return;
+
+    if (target === "today" && (task.done || (task.date !== null && task.date !== today))) {
+      update(taskId, { date: today, done: false });
+    } else if (target === "soon" && (task.done || task.date === null || task.date <= today)) {
+      // "soon" = future; default to tomorrow, keep an existing future date
+      update(taskId, { date: addDaysISO(today, 1), done: false });
+    } else if (target === "completed" && !task.done) {
+      update(taskId, { done: true });
+    }
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -60,64 +89,54 @@ export function TodayTab() {
       {loading ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : (
-        <div className="flex flex-col gap-8">
-          {pending.length > 0 && (
-            <section className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.04] p-4">
-              <h2 className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-amber-600 dark:text-amber-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                pending · carried over
-                <span className="text-muted">({pending.length})</span>
-              </h2>
-              <div className="flex flex-col gap-2">
-                {pending.map((task) => (
-                  <TaskItem key={task.id} task={task} overdue onUpdate={update} onDelete={remove} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section>
-            <h2 className="mb-3 font-mono text-xs tracking-widest text-muted">
-              today <span>({todayTasks.length})</span>
-            </h2>
-            {todayTasks.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge px-4 py-6 text-center text-sm text-muted">
-                nothing on the list — add something above ↑
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {todayTasks.map((task) => (
-                  <TaskItem key={task.id} task={task} onUpdate={update} onDelete={remove} />
-                ))}
-              </div>
+        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          <div className="flex flex-col gap-8">
+            {pending.length > 0 && (
+              <TaskSection
+                id="pending"
+                droppable={false}
+                overdue
+                className="border border-amber-500/30 bg-amber-500/[0.04] p-4"
+                title={
+                  <span className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    pending · carried over
+                    <span className="text-muted">({pending.length})</span>
+                  </span>
+                }
+                tasks={pending}
+                onUpdate={update}
+                onDelete={remove}
+              />
             )}
-          </section>
 
-          {completed.length > 0 && (
-            <section>
-              <button
-                type="button"
-                onClick={() => setShowCompleted((v) => !v)}
-                className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-muted transition-colors hover:text-fg"
-              >
-                <svg
-                  className={`h-3 w-3 transition-transform ${showCompleted ? "rotate-90" : ""}`}
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-                >
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-                completed <span>({completed.length})</span>
-              </button>
-              {showCompleted && (
-                <div className="flex flex-col gap-2">
-                  {completed.map((task) => (
-                    <TaskItem key={task.id} task={task} onUpdate={update} onDelete={remove} />
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-        </div>
+            <TaskSection
+              id="today"
+              title={<>today ({todayTasks.length})</>}
+              tasks={todayTasks}
+              emptyHint="nothing on the list — add something above, or drag a task here"
+              onUpdate={update}
+              onDelete={remove}
+            />
+
+            <TaskSection
+              id="soon"
+              title={<>soon ({soon.length})</>}
+              tasks={soon}
+              emptyHint="nothing scheduled ahead — drag a task here to push it to tomorrow"
+              onUpdate={update}
+              onDelete={remove}
+            />
+
+            <CompletedSection
+              tasks={completed}
+              expanded={showCompleted}
+              onToggle={() => setShowCompleted((v) => !v)}
+              onUpdate={update}
+              onDelete={remove}
+            />
+          </div>
+        </DndContext>
       )}
 
       <Scratchpad />

@@ -37,6 +37,13 @@ function createDb(): Database.Database {
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS focus_sessions (
+      id           TEXT PRIMARY KEY,
+      date         TEXT NOT NULL,   -- user's local yyyy-mm-dd, sent by the client
+      duration     INTEGER NOT NULL, -- seconds
+      completed_at INTEGER NOT NULL
+    );
   `);
 
   return db;
